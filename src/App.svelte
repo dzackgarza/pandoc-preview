@@ -839,6 +839,7 @@
         configBibliography: () => config?.editor.bibliography ?? null,
         renderStatus: () => status,
         statusHistory: () => [...statusHistory],
+        renderLog: () => log,
         // Phase F / F1 / P107: the embedded-PDF-preview surface. setPreviewMode
         // switches the preview pane to the pdf.js viewer mode and kicks the PDF
         // compile-on-idle scheduler (the debounce sibling of scheduleRender).

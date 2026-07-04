@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import { loadRunManifest } from './support/run-manifest';
 import { recordObservation } from './support/observations';
-import { openProject, clickSidebarEntry, previewQuery, waitForPreview } from './support/app';
+import { openProject, clickSidebarEntry, previewQuery, waitForPreview, sleep } from './support/app';
 
 // Obligation P128 (issue-#2 render-matrix realignment; spec file p132 since the
 // p128 filename is taken by the view-toggle spec — spec filenames and obligation
@@ -40,7 +40,56 @@ test('a .tikz file renders standalone as an inline SVG via the user-owned templa
   // drives the SAME render scheduler markdown uses; the discovery-driven dispatch
   // resolves the tikz input type to the tikz-renderer + its template.
   await openProject(tauriPage, manifest.project);
+  const historyLengthBeforeTikzOpen = Number(
+    await tauriPage.evaluate(`window.__PPE_E2E__.statusHistory().length`),
+  );
   await clickSidebarEntry(tauriPage, 'figure.tikz');
+
+  const target = JSON.parse(
+    String(await tauriPage.evaluate(`JSON.stringify(window.__PPE_E2E__.activeRenderTarget())`)),
+  );
+  expect(target).toEqual({
+    rendererId: 'tikz-renderer',
+    template: 'standalone-tikz.tex',
+  });
+
+  let renderSnapshot:
+    | {
+        status: string;
+        history: string[];
+        log: string;
+      }
+    | null = null;
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const raw = String(
+      await tauriPage.evaluate(`JSON.stringify({
+        file: window.__PPE_E2E__.currentFile(),
+        status: window.__PPE_E2E__.renderStatus(),
+        history: window.__PPE_E2E__.statusHistory(),
+        log: window.__PPE_E2E__.renderLog(),
+      })`),
+    );
+    const snapshot = JSON.parse(raw) as {
+      file: string | null;
+      status: string;
+      history: string[];
+      log: string;
+    };
+    if (
+      snapshot.file?.endsWith('/figure.tikz') &&
+      snapshot.history.length > historyLengthBeforeTikzOpen &&
+      (snapshot.status === 'ok' || snapshot.status === 'error')
+    ) {
+      renderSnapshot = snapshot;
+      break;
+    }
+    await sleep(500);
+  }
+
+  expect(renderSnapshot).not.toBeNull();
+  if (renderSnapshot?.status === 'error') {
+    throw new Error(`tikz render failed before SVG appeared\n\n${renderSnapshot.log}`);
+  }
 
   // After the render, an inline <svg> (the compiled vector figure) must appear in
   // the preview. RED on a broken app: no SVG is produced (raw source survives) or
