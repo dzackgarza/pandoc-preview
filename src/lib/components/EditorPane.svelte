@@ -1105,23 +1105,29 @@
 
   /** E2E introspection: the language-tree node names covering the first
    * occurrence of `needle`, innermost first. Used by the proof harness to
-   * assert which grammar owns a span — e.g. that a $…$ region is carved as a
-   * MathSpan node with a mounted latex sub-tree (a CtrlSeq token) strictly
-   * inside it. Reads the real parsed tree, so it discriminates "math is
-   * tokenized as latex" from "math is plain paragraph text". */
+   * assert which grammar owns a span — e.g. that a $…$ region is carved as an
+   * InlineMath node while markdown prose remains a mounted overlay. Reads the
+   * real parsed tree, so it discriminates "math is tokenized as latex" from
+   * "math is plain paragraph text". */
   export function syntaxAncestryAt(needle: string): string[] {
     const text = view.state.doc.toString();
     const idx = text.indexOf(needle);
     if (idx < 0) throw new Error(`syntaxAncestryAt: substring not found: ${needle}`);
     // Force a full parse: with a mixed-language parser the cached tree may not
-    // yet reach the needle, so resolveInner would bottom out at the document
-    // root. ensureSyntaxTree drives parsing (incl. mounted sub-parsers) to the
-    // needle before we read it.
+    // yet reach the needle, so the query could bottom out at the document root.
+    // ensureSyntaxTree drives parsing (incl. mounted sub-parsers) to the needle
+    // before we read it. resolveStack, rather than resolveInner, is deliberate:
+    // Lezer overlays can hide the host node that also covers the position
+    // (inline math under the mounted markdown paragraph is the P36 case), and
+    // resolveStack is the parser API that returns every covering node across
+    // host and overlay trees.
     const tree = ensureSyntaxTree(view.state, idx + needle.length + 1, 5000);
     if (!tree) throw new Error(`syntaxAncestryAt: parse did not reach ${needle}`);
-    const node = tree.resolveInner(idx + 1, 1);
     const names: string[] = [];
-    for (let x: SyntaxNode | null = node; x; x = x.parent) names.push(x.name);
+    for (let stack = tree.resolveStack(idx + 1, 1); stack; stack = stack.next) {
+      const name = stack.node.name;
+      if (!names.includes(name)) names.push(name);
+    }
     return names;
   }
 
