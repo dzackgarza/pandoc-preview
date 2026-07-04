@@ -198,7 +198,17 @@ test('shipped pandoc-html-export plugin inlines local MathJax and renders math o
   // exit 0: the shipped export must succeed. (A CDN-bound offline run ALSO
   // exits 0 — fail-open — so this alone is not the discriminator; the stderr
   // and artifact assertions below are.)
-  expect(run.status).toBe(0);
+  if (run.status !== 0) {
+    throw new Error(
+      [
+        `offline export exited with status ${String(run.status)} signal ${String(run.signal)}`,
+        `program: ${program}`,
+        `args: ${JSON.stringify(args)}`,
+        `stdout:\n${run.stdout ?? ''}`,
+        `stderr:\n${stderr}`,
+      ].join('\n\n'),
+    );
+  }
 
   // No CDN fetch warning. A CDN-bound offline run emits
   //   "[WARNING] Could not fetch resource https://cdn.jsdelivr.net/...mathjax..."
