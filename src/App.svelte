@@ -1015,17 +1015,20 @@
 
   // Re-read the open file's on-disk fingerprint and, if it DIVERGED from the
   // stored one, reload the new on-disk content into the editor and re-render.
+  // A dirty buffer must not be auto-reloaded: P48's guarded save owns that
+  // conflict, preserving the user's unsaved edit until they explicitly resolve.
   // readTextFile returns the SAME Fingerprint the P48 conflict gate compares, so
   // the divergence test here is byte-identical to P48's. Same fingerprint ⇒ no
   // reload (LEG B: an unsaved buffer edit leaves disk — and thus the fingerprint
   // — unchanged, so the buffer survives).
   async function pollWatchedFile(): Promise<void> {
-    if (!currentFile || !currentFingerprint) return;
+    if (!currentFile || !currentFingerprint || dirty) return;
     const watched = currentFile;
     const { content, fingerprint } = await api.readTextFile(watched);
     // Guard against a file switch racing the await: only act if the file we read
-    // is still the open one and its baseline fingerprint is unchanged in state.
-    if (currentFile !== watched || !currentFingerprint) return;
+    // is still the open one, its baseline fingerprint is unchanged in state, and
+    // the buffer did not become dirty while the host-fs read was in flight.
+    if (currentFile !== watched || !currentFingerprint || dirty) return;
     if (
       fingerprint.hash === currentFingerprint.hash &&
       fingerprint.mtime_ns === currentFingerprint.mtime_ns
