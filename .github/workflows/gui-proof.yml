@@ -48,6 +48,7 @@ jobs:
             xvfb \
             dbus-x11 \
             jq \
+            fzf \
             pandoc \
             latexmk \
             texlive-latex-base \
@@ -138,6 +139,7 @@ jobs:
             xvfb \
             dbus-x11 \
             jq \
+            fzf \
             pandoc \
             latexmk \
             texlive-latex-base \
