@@ -27,7 +27,6 @@
     foldedRanges,
     foldEffect,
   } from "@codemirror/language";
-  import type { SyntaxNode } from "@lezer/common";
   import { latex, latexLanguage, markdownOutline } from "codemirror-lang-latex";
   import type { OutlineItem } from "codemirror-lang-latex";
   import { expandAbbreviation } from "@emmetio/codemirror6-plugin";
@@ -1124,9 +1123,11 @@
     const tree = ensureSyntaxTree(view.state, idx + needle.length + 1, 5000);
     if (!tree) throw new Error(`syntaxAncestryAt: parse did not reach ${needle}`);
     const names: string[] = [];
-    for (let stack = tree.resolveStack(idx + 1, 1); stack; stack = stack.next) {
+    let stack: ReturnType<typeof tree.resolveStack> | null = tree.resolveStack(idx + 1, 1);
+    while (stack) {
       const name = stack.node.name;
       if (!names.includes(name)) names.push(name);
+      stack = stack.next;
     }
     return names;
   }
