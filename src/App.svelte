@@ -376,12 +376,16 @@
   // renderers whose `inputs` include the file's type; the renderer is the selected
   // one when it qualifies, else the configured active renderer, else the first
   // candidate; the template is the user-selected one, else that renderer's manifest
-  // default_template. Fails loud if no renderer handles the type or the chosen
-  // renderer declares no template — never a silent wrong-renderer/empty-template
-  // fallback.
+  // default_template, else null. Fails loud if no renderer handles the type. The
+  // template is null for a renderer that declares none (the renderer-agnostic
+  // escape hatch — a plugin whose command emits its own complete output and never
+  // references {template}); the app core imposes NO template requirement (that is
+  // plugin-owned knowledge, enforced by each plugin's own template-exists doctor
+  // check). A pandoc renderer always ships and declares an explicit template, so it
+  // never resolves to null.
   const resolveRenderTarget = (
     path: string,
-  ): { rendererId: string; template: string } => {
+  ): { rendererId: string; template: string | null } => {
     const type = inputTypeOf(path);
     const candidates = renderTargetsFor(path);
     const active = config?.renderer?.active;
@@ -395,11 +399,6 @@
       );
     }
     const template = selectedTemplate ?? chosen.default_template;
-    if (!template) {
-      throw new Error(
-        `renderer "${chosen.id}" declares no default_template (input type "${type}")`,
-      );
-    }
     return { rendererId: chosen.id, template };
   };
 
@@ -1612,7 +1611,8 @@
         ? t.endsWith(".tex") || t.endsWith(".latex")
         : t.endsWith(".html") || t.endsWith(".htm");
     const set = new Set(availableTemplates.filter(matches));
-    set.add(target.template);
+    // A renderer that declares no template (the escape hatch) offers none to add.
+    if (target.template !== null) set.add(target.template);
     return [...set].sort();
   }
 
@@ -2172,12 +2172,20 @@
    * handle the OPEN file's input type — the configured export targets the
    * per-plugin export path (exportViaPlugin / runPluginToPath) runs ONE at a time
    * (the discovery matrix's export side). Batch export loops THESE. None when no
-   * file is open. */
+   * file is open.
+   *
+   * An export plugin that declares NO `inputs` carries no input-type restriction
+   * and so applies to every input type (P66: a discovered export plugin surfaces
+   * regardless of the open buffer's type); a plugin that DOES declare `inputs`
+   * keeps the P122 gating — never a latex export offered for a markdown buffer. */
   function exportPlugins(): PluginInfo[] {
     if (!currentFile) return [];
     const type = inputTypeOf(currentFile);
     return discoveredPlugins.filter(
-      (p) => p.category === "export" && p.extension !== null && p.inputs.includes(type),
+      (p) =>
+        p.category === "export" &&
+        p.extension !== null &&
+        (p.inputs.length === 0 || p.inputs.includes(type)),
     );
   }
 
