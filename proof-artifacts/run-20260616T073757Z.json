@@ -1,0 +1,63 @@
+{
+  "run_id": "20260616T073757Z",
+  "status": "passed",
+  "display": {
+    "wayland": "wayland-1",
+    "x11": ":0"
+  },
+  "versions": {
+    "pandoc": "pandoc 3.6",
+    "lualatex": "This is LuaHBTeX, Version 1.24.0 (TeX Live 2026)",
+    "gum": "gum version 0.17.0 (6045525)"
+  },
+  "specs": [
+    {
+      "spec": "p41-outline-panel.spec.ts",
+      "results": {
+        "status": "passed",
+        "tests": [
+          {
+            "file": "/home/dzack/gitclones/pandoc-preview-greenfield2/tests/proof/p41-outline-panel.spec.ts",
+            "title": "Outline lists headings and divs (with titles); clicking navigates",
+            "project": "tauri",
+            "status": "passed",
+            "expectedStatus": "passed",
+            "durationMs": 953,
+            "errors": []
+          }
+        ]
+      },
+      "observations": [
+        {
+          "spec": "p41-outline-panel.spec.ts",
+          "name": "outline-panel",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "spec": "p06-file-manager.spec.ts",
+      "results": {
+        "status": "passed",
+        "tests": [
+          {
+            "file": "/home/dzack/gitclones/pandoc-preview-greenfield2/tests/proof/p06-file-manager.spec.ts",
+            "title": "sidebar mirrors the directory and UI create/rename mutate real files",
+            "project": "tauri",
+            "status": "passed",
+            "expectedStatus": "passed",
+            "durationMs": 903,
+            "errors": []
+          }
+        ]
+      },
+      "observations": [
+        {
+          "spec": "p06-file-manager.spec.ts",
+          "name": "renamed-path",
+          "value": "/tmp/pandoc-preview-proof-runs/20260616T073757Z/p06-file-manager/project/chapter-two.md"
+        }
+      ]
+    }
+  ]
+}

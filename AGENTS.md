@@ -49,7 +49,7 @@ If no plan owns the feature, that is a signal to STOP and write/extend a plan (a
 | `.agents/memories/feature-catalogue-and-implementation-status.md` | The living tiered checklist (Tier 0–8) + implementation status for the WHOLE feature contract. Start here to find which tier/plan owns a feature. |
 | `.agents/memories/proof-obligations.md` | The accepted external proof obligations **P1–P69** (the contract that must stay green). |
 | `.agents/memories/competitive-parity-roadmap.md` | The prioritized competitive-parity follow-up **Phases A–H**, each tagged net-new-gap / refines-Tier / maps-Tier, backed by per-program studies under `.agents/memories/parity-research/`. |
-| `.agents/render-rebuild-plan.md` | The render-core rebuild plan (plugin-system-first, Milestones A–G) — the renderer/plugin/vendoring foundation. |
+| `.agents/plans/render-rebuild-plan.md` | The render-core rebuild plan (plugin-system-first, Milestones A–G) — the renderer/plugin/vendoring foundation. |
 | `.agents/plans/phase-{a..h}-*.md` | **Full implementation plans for each parity phase** (code seams, work items, proposed obligations P70–P124, verification). |
 
 ### Phase plan → feature area map
@@ -74,3 +74,38 @@ Plans reference these by `[[slug]]`. Agent-facing artifacts (this file, plans, Q
 ## Build / test surface
 
 All workflows route through `just` (see `README.md` and `.agents/justfile`): `just deps`, `just setup` (gum first-run → writes the XDG config; the app refuses to start without a complete `config.toml`), `just dev`, `just build`. Proofs run the real app on a real display via the `tauri-plugin-playwright` harness — real pandoc, real filesystem, hermetic `XDG_CONFIG_HOME`, independent-process disk assertions, no mocks or skips.
+
+<!-- agent-memory:start -->
+# Agent memory
+
+This repository uses the central agent memory vault at `/home/dzack/.agent-memory-vault`.
+
+Project memory key: `projects/github.com__dzackgarza__pandoc-preview/index`.
+
+Repository `.agents` and `.hermes` paths are symlinks to the same vault-owned project directory.
+
+Before changing architecture, search both project and global memory:
+
+```bash
+agent-memory search --scope both "<task or subsystem>"
+```
+
+Record durable repo-specific lessons with:
+
+```bash
+agent-memory add --scope project --type decision --title <title> --content <content>
+agent-memory add --scope project --type trap --title <title> --content <content>
+agent-memory add --scope project --type advice --title <title> --content <content>
+agent-memory add --scope project --type context --title <title> --content <content>
+agent-memory add --scope project --type reference --title <title> --content <content>
+agent-memory add --scope project --type plan --title <title> --content <content>
+```
+
+Use `agent-memory retrieve <key>`, `agent-memory update <key>`, and `agent-memory delete <key>` for memory CRUD.
+
+Move reusable lessons during maintenance with:
+
+```bash
+agent-memory maintain move <key> --to global/advice
+```
+<!-- agent-memory:end -->
