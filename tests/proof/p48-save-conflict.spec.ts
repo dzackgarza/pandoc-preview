@@ -206,17 +206,22 @@ test('Save refuses to clobber an externally modified file, then an explicit over
   await forceSave(tauriPage);
 
   // (d) The gate is RESOLVABLE: after the explicit overwrite, an independent
-  // disk read equals the editor buffer — the buffer was written deliberately.
-  let resolved = false;
+  // disk read equals the editor buffer AND the app marks that buffer clean. The
+  // forceSave hook is deliberately fire-and-forget, so the host-fs write can be
+  // visible to this Node process a tick before the webview flips `dirty=false`;
+  // poll the full resolved state instead of sampling the second observable once.
+  let resolvedCleanly = false;
   const resolveDeadline = Date.now() + 8_000;
   while (Date.now() < resolveDeadline) {
-    if (readFileSync(manifest.demoFile, 'utf-8') === bufferAtResolve) {
-      resolved = true;
+    const diskResolved = readFileSync(manifest.demoFile, 'utf-8') === bufferAtResolve;
+    const clean = (await bufferIsDirty(tauriPage)) === false;
+    if (diskResolved && clean) {
+      resolvedCleanly = true;
       break;
     }
     await sleep(250);
   }
-  expect(resolved).toBe(true);
+  expect(resolvedCleanly).toBe(true);
   // And after a clean overwrite, the dirty flag is gone (the edit is persisted).
   expect(await bufferIsDirty(tauriPage)).toBe(false);
 
