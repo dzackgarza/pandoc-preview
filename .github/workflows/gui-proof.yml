@@ -56,6 +56,7 @@ jobs:
             texlive-latex-extra \
             texlive-luatex \
             texlive-pictures \
+            texlive-science \
             texlive-fonts-recommended \
             texlive-bibtex-extra \
             biber \
@@ -147,6 +148,7 @@ jobs:
             texlive-latex-extra \
             texlive-luatex \
             texlive-pictures \
+            texlive-science \
             texlive-fonts-recommended \
             texlive-bibtex-extra \
             biber \
