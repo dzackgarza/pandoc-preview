@@ -376,12 +376,16 @@
   // renderers whose `inputs` include the file's type; the renderer is the selected
   // one when it qualifies, else the configured active renderer, else the first
   // candidate; the template is the user-selected one, else that renderer's manifest
-  // default_template. Fails loud if no renderer handles the type or the chosen
-  // renderer declares no template — never a silent wrong-renderer/empty-template
-  // fallback.
+  // default_template, else null. Fails loud if no renderer handles the type. The
+  // template is null for a renderer that declares none (the renderer-agnostic
+  // escape hatch — a plugin whose command emits its own complete output and never
+  // references {template}); the app core imposes NO template requirement (that is
+  // plugin-owned knowledge, enforced by each plugin's own template-exists doctor
+  // check). A pandoc renderer always ships and declares an explicit template, so it
+  // never resolves to null.
   const resolveRenderTarget = (
     path: string,
-  ): { rendererId: string; template: string } => {
+  ): { rendererId: string; template: string | null } => {
     const type = inputTypeOf(path);
     const candidates = renderTargetsFor(path);
     const active = config?.renderer?.active;
@@ -395,11 +399,6 @@
       );
     }
     const template = selectedTemplate ?? chosen.default_template;
-    if (!template) {
-      throw new Error(
-        `renderer "${chosen.id}" declares no default_template (input type "${type}")`,
-      );
-    }
     return { rendererId: chosen.id, template };
   };
 
@@ -840,6 +839,7 @@
         configBibliography: () => config?.editor.bibliography ?? null,
         renderStatus: () => status,
         statusHistory: () => [...statusHistory],
+        renderLog: () => log,
         // Phase F / F1 / P107: the embedded-PDF-preview surface. setPreviewMode
         // switches the preview pane to the pdf.js viewer mode and kicks the PDF
         // compile-on-idle scheduler (the debounce sibling of scheduleRender).
@@ -1015,17 +1015,20 @@
 
   // Re-read the open file's on-disk fingerprint and, if it DIVERGED from the
   // stored one, reload the new on-disk content into the editor and re-render.
+  // A dirty buffer must not be auto-reloaded: P48's guarded save owns that
+  // conflict, preserving the user's unsaved edit until they explicitly resolve.
   // readTextFile returns the SAME Fingerprint the P48 conflict gate compares, so
   // the divergence test here is byte-identical to P48's. Same fingerprint ⇒ no
   // reload (LEG B: an unsaved buffer edit leaves disk — and thus the fingerprint
   // — unchanged, so the buffer survives).
   async function pollWatchedFile(): Promise<void> {
-    if (!currentFile || !currentFingerprint) return;
+    if (!currentFile || !currentFingerprint || dirty) return;
     const watched = currentFile;
     const { content, fingerprint } = await api.readTextFile(watched);
     // Guard against a file switch racing the await: only act if the file we read
-    // is still the open one and its baseline fingerprint is unchanged in state.
-    if (currentFile !== watched || !currentFingerprint) return;
+    // is still the open one, its baseline fingerprint is unchanged in state, and
+    // the buffer did not become dirty while the host-fs read was in flight.
+    if (currentFile !== watched || !currentFingerprint || dirty) return;
     if (
       fingerprint.hash === currentFingerprint.hash &&
       fingerprint.mtime_ns === currentFingerprint.mtime_ns
@@ -1609,7 +1612,8 @@
         ? t.endsWith(".tex") || t.endsWith(".latex")
         : t.endsWith(".html") || t.endsWith(".htm");
     const set = new Set(availableTemplates.filter(matches));
-    set.add(target.template);
+    // A renderer that declares no template (the escape hatch) offers none to add.
+    if (target.template !== null) set.add(target.template);
     return [...set].sort();
   }
 
@@ -2169,12 +2173,20 @@
    * handle the OPEN file's input type — the configured export targets the
    * per-plugin export path (exportViaPlugin / runPluginToPath) runs ONE at a time
    * (the discovery matrix's export side). Batch export loops THESE. None when no
-   * file is open. */
+   * file is open.
+   *
+   * An export plugin that declares NO `inputs` carries no input-type restriction
+   * and so applies to every input type (P66: a discovered export plugin surfaces
+   * regardless of the open buffer's type); a plugin that DOES declare `inputs`
+   * keeps the P122 gating — never a latex export offered for a markdown buffer. */
   function exportPlugins(): PluginInfo[] {
     if (!currentFile) return [];
     const type = inputTypeOf(currentFile);
     return discoveredPlugins.filter(
-      (p) => p.category === "export" && p.extension !== null && p.inputs.includes(type),
+      (p) =>
+        p.category === "export" &&
+        p.extension !== null &&
+        (p.inputs.length === 0 || p.inputs.includes(type)),
     );
   }
 

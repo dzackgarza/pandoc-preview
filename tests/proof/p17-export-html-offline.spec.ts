@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import type { SpawnSyncReturns } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -6,6 +7,55 @@ import { chromium } from 'playwright-core';
 import { test, expect } from './fixtures';
 import { loadRunManifest } from './support/run-manifest';
 import { recordObservation } from './support/observations';
+
+type RunManifest = ReturnType<typeof loadRunManifest>;
+type SpawnRun = SpawnSyncReturns<string>;
+
+function offlineEnv(pluginConfigJson: string, manifest: RunManifest) {
+  return {
+    PATH: process.env.PATH ?? '/usr/bin:/bin',
+    PPE_PLUGIN_CONFIG: pluginConfigJson,
+    HOME: join(manifest.runDir, 'home'),
+    XDG_CONFIG_HOME: manifest.xdgConfigHome,
+    XDG_CACHE_HOME: join(manifest.runDir, 'xdg-cache'),
+    XDG_STATE_HOME: join(manifest.runDir, 'xdg-state'),
+  };
+}
+
+function envArgs(env: Record<string, string>) {
+  return Object.entries(env).map(([key, value]) => `${key}=${value}`);
+}
+
+function uidMapDenied(run: SpawnRun) {
+  return /uid_map:\s*Operation not permitted/i.test(run.stderr ?? '');
+}
+
+function spawnOffline(
+  program: string,
+  args: string[],
+  cwd: string,
+  env: Record<string, string>,
+): { label: string; run: SpawnRun; note: string | null } {
+  const direct = spawnSync('unshare', ['-rn', program, ...args], {
+    cwd,
+    env,
+    encoding: 'utf-8',
+  });
+  if (direct.error || direct.status === 0 || !uidMapDenied(direct)) {
+    return { label: 'unshare -rn', run: direct, note: null };
+  }
+
+  const run = spawnSync('sudo', ['-n', 'env', ...envArgs(env), 'unshare', '-n', program, ...args], {
+    cwd,
+    env: { PATH: env.PATH },
+    encoding: 'utf-8',
+  });
+  return {
+    label: 'sudo -n env ... unshare -n',
+    run,
+    note: `direct unshare -rn failed before the plugin command: ${direct.stderr ?? ''}`,
+  };
+}
 
 // P17 — Exported HTML renders math offline (self-contained, no remote MathJax).
 // (mathjax-offline-local-source-decision.md, decision A 2026-06-13.)
@@ -38,6 +88,13 @@ import { recordObservation } from './support/observations';
 // pandoc-html-export plugin through the firewall). The command is READ from the
 // plugin's manifest + its provisioned config section (not hard-coded), so this
 // spec tracks whatever first-run.sh / provisioning ships.
+//
+// The offline run must happen in a real Linux network namespace. Developer
+// machines that allow unprivileged user namespaces use `unshare -rn`. GitHub's
+// Ubuntu 24.04 runner can reject that uid_map write, so only that namespace setup
+// failure falls through to `sudo -n unshare -n`, which creates the same
+// networkless namespace through the runner's passwordless sudo. If neither path
+// is available, the proof fails before any HTML assertions.
 //
 // Discriminator (what each assertion kills) — every one is RED on a CDN-bound
 // export when run offline:
@@ -163,9 +220,7 @@ test('shipped pandoc-html-export plugin inlines local MathJax and renders math o
   const [program, ...args] = resolved;
 
   // ── Run the shipped plugin command OFFLINE as an independent process ─────
-  // `unshare -rn` runs the command in a fresh, network-isolated namespace
-  // (precedent: scripts/provision-proof.sh p08 font-cache warmup, which runs
-  // the shipped export command under the same hermetic env). cwd = the source
+  // The command runs in a fresh, network-isolated namespace. cwd = the source
   // file's parent, mirroring the firewall's contract (run_plugin_sync sets
   // current_dir to the source's parent). PPE_PLUGIN_CONFIG carries the plugin's
   // own config section ({"command": "..."}), exactly as run_plugin_sync delivers
@@ -174,31 +229,46 @@ test('shipped pandoc-html-export plugin inlines local MathJax and renders math o
   // spawnSync (not execFileSync) so stderr is captured even on a zero exit:
   // pandoc's offline fail-open exits 0 WITH the fetch warning on stderr, which
   // is the discriminating signal. spawnSync never throws on non-zero either.
-  const run = spawnSync('unshare', ['-rn', program, ...args], {
-    cwd: dirname(inputPath),
-    env: {
-      ...process.env,
-      PPE_PLUGIN_CONFIG: pluginConfigJson,
-      HOME: join(manifest.runDir, 'home'),
-      XDG_CONFIG_HOME: manifest.xdgConfigHome,
-      XDG_CACHE_HOME: join(manifest.runDir, 'xdg-cache'),
-      XDG_STATE_HOME: join(manifest.runDir, 'xdg-state'),
-    },
-    encoding: 'utf-8',
-  });
+  const offline = spawnOffline(
+    program,
+    args,
+    dirname(inputPath),
+    offlineEnv(pluginConfigJson, manifest),
+  );
+  const run = offline.run;
 
   // The namespace/exec layer itself must have launched the command. A spawn
   // error (e.g. unshare unavailable) is an environment fault, surfaced loudly
   // rather than silently passing.
   if (run.error) {
-    throw new Error(`offline export spawn failed: ${run.error.message}`);
+    throw new Error(
+      [
+        `offline export spawn failed: ${run.error.message}`,
+        `isolation: ${offline.label}`,
+        offline.note,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    );
   }
   const stderr = run.stderr ?? '';
 
   // exit 0: the shipped export must succeed. (A CDN-bound offline run ALSO
   // exits 0 — fail-open — so this alone is not the discriminator; the stderr
   // and artifact assertions below are.)
-  expect(run.status).toBe(0);
+  if (run.status !== 0) {
+    throw new Error(
+      [
+        `offline export exited with status ${String(run.status)} signal ${String(run.signal)}`,
+        `isolation: ${offline.label}`,
+        offline.note,
+        `program: ${program}`,
+        `args: ${JSON.stringify(args)}`,
+        `stdout:\n${run.stdout ?? ''}`,
+        `stderr:\n${stderr}`,
+      ].join('\n\n'),
+    );
+  }
 
   // No CDN fetch warning. A CDN-bound offline run emits
   //   "[WARNING] Could not fetch resource https://cdn.jsdelivr.net/...mathjax..."

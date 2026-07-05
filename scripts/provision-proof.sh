@@ -1180,7 +1180,7 @@ p17-export-html-offline.spec.ts)
     # export-category plugin (proof-obligations.md migration rulings 2026-06-17;
     # export-plugins-contract.md), exactly as P7 already retargeted. P17 proves the
     # OFFLINE self-containment of that plugin's artifact: it runs the plugin's
-    # export.sh as an INDEPENDENT process under unshare -rn (network-isolated),
+    # export.sh as an INDEPENDENT process in a real Linux network namespace,
     # reading the command from the installed plugin manifest's [exec].command and
     # delivering the [plugin.pandoc-html-export] config section on PPE_PLUGIN_CONFIG
     # exactly as plugins.rs::run_plugin_sync does. export.sh layers the plugin-LOCAL
