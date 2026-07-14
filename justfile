@@ -62,13 +62,17 @@ build:
 typecheck:
     bun run check
 
-# Global QC contract (owned by ~/ai-review-ci): both git hooks run `just test`;
-# `test-ci` is the CI variant. Each runs the project's domain check
-# (arch-no-pandoc-in-core) before delegating to the global rust QC chain.
-test:
+# Run commit-tier Rust QC after the project architecture check.
+test-commit:
     just -f .agents/justfile arch-no-pandoc-in-core
-    just -d . -f ~/ai-review-ci/justfiles/rust.just test
+    just -d . -f ~/ai-review-ci/justfiles/rust.just test-commit
 
+# Run the full Rust test suite after the project architecture check.
+test-push:
+    just -f .agents/justfile arch-no-pandoc-in-core
+    just -d . -f ~/ai-review-ci/justfiles/rust.just test-push
+
+# Run CI acceptance QC after the project architecture check.
 test-ci:
     just -f .agents/justfile arch-no-pandoc-in-core
     just -d . -f ~/ai-review-ci/justfiles/rust.just test-ci
